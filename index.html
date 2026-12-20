@@ -189,6 +189,20 @@ button:focus-visible{outline:3px solid #7fe0ff;outline-offset:3px}
 .links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
 .links a{font-size:12px;font-weight:700;color:#c9a98a;text-decoration:none;padding:6px 14px;border:1px solid #6b4a33;border-radius:999px}
 #result .links{margin-top:0}
+.cheer{width:100%;max-width:390px;margin:10px auto 0;padding:7px 12px 8px;border-radius:12px;background:rgba(29,17,11,.9);border:1px solid #6b4a33;font-size:11.5px;line-height:1.55;color:#f3dcc0;text-align:center}
+.cheer b{color:var(--gold)}
+.cheer a{color:var(--gold);font-weight:700;margin-left:6px}
+.cheer .bar{display:block;height:7px;margin-top:5px;border-radius:99px;background:#4d3220;overflow:hidden}
+.cheer .bar i{display:block;height:100%;min-width:4px;background:linear-gradient(90deg,#ffc93c,#ff8a3d);border-radius:99px}
+#title [data-gh-member]{width:100%;display:flex;flex-direction:column;align-items:center;margin-top:6px}
+#title .gh-mem-open{background:rgba(255,250,242,.9);border-radius:999px;padding:4px 12px}
+#book .wears{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+#book .wears button{background:#3a2415;border-radius:12px;padding:4px 2px 8px;color:var(--cream);font-size:13px;border:3px solid transparent}
+#book .wears button.on{border-color:var(--gold)}
+#book .wears button:disabled{opacity:.45}
+#book .wears img{width:100%;max-width:96px;display:block;margin:0 auto}
+#book .note.m{align-self:flex-start}
+@media (max-height:600px){#cheerT{display:none}} /* 背の低いスマホでは、最初の画面からはみ出すので結果画面だけに出す */
 .sub-btn{background:#4d3220;border-radius:12px;padding:12px 15px;font-size:15px}
 @media (max-height:620px){:root{--panel:270px}#title{padding-top:4vh}#title h1{font-size:66px}.rules{font-size:15px;padding:11px 14px;gap:9px}}
 @media (max-height:700px){#title{padding-top:calc(4vh + env(safe-area-inset-top))}#title h1{font-size:56px}.rules{font-size:15px;padding:10px 14px;gap:8px}.subs{margin-bottom:9px}#best{margin-top:11px}}
@@ -230,13 +244,15 @@ button:focus-visible{outline:3px solid #7fe0ff;outline-offset:3px}
     <div><h1 class="dela">掘り<br>ダイス</h1><p class="sub">深く掘るほど、お宝が高い。<br>でも寝落ちしたら、埋まる。</p></div>
     <div class="rules" id="rules"></div>
     <div>
-      <div class="subs"><button class="sub-btn" id="openHelp">遊び方</button><button class="sub-btn" id="openBook"></button></div>
+      <div class="subs"><button class="sub-btn" id="openHelp">遊び方</button><button class="sub-btn" id="openBook"></button><button class="sub-btn" id="openWear">★ 着せかえ</button></div>
       <div class="modes">
         <button id="start" class="big dela">ひと掘り<small>お宝を持ち帰る</small></button>
         <button id="startLive" class="big dela">7日間配信<small>見る人を増やす</small></button>
       </div>
       <p id="best"></p>
+      <div data-gh-member></div>
       <div class="links"><a href="https://gunhana.com/">ほかのゲームも遊ぶ</a></div>
+      <div class="cheer" id="cheerT"></div>
     </div>
   </div>
   <div id="result" class="full" hidden>
@@ -251,6 +267,7 @@ button:focus-visible{outline:3px solid #7fe0ff;outline-offset:3px}
     </div>
     <div class="links"><a href="https://gunhana.com/">ほかのゲームも遊ぶ</a><a href="https://x.com/gunhana_games" target="_blank" rel="noopener">作者のX</a></div>
     <div data-gh-support></div>
+    <div class="cheer" id="cheerR"></div>
   </div>
   <div id="book" class="full" hidden></div>
   <div id="menu" class="full" hidden></div>
@@ -306,6 +323,56 @@ const LOOT = [
   { normal: [['skateGold', '黄金のスケボー', 4500000], ['cupOld', '古代のコーヒー', 3000000]], rare: [['trophy', '古代の優勝トロフィー', 140000000], ['dumbGold', '王様のダンベル', 145000000]] },
   { normal: [['surfFire', '溶けないサーフボード', 15000000], ['bikeFire', '燃える自転車', 22000000]], rare: [['dumbEarth', '地球のダンベル', 800000000], ['skateStar', '隕石のスケボー', 780000000]] },
 ];
+// 月額メンバーだけ、宝箱から出るお宝（層ごとに1つ）
+const MEMBER_LOOT = [
+  ['dumbPillow', 'まくらのダンベル', 170000],
+  ['maskClay', '縄文のアイマスク', 1450000],
+  ['clockBone', '恐竜の目覚まし時計', 8600000],
+  ['pillowIce', '水晶のまくら', 36000000],
+  ['futonGold', '王様の羽毛布団', 150000000],
+  ['lampSun', '太陽のヘッドライト', 820000000],
+];
+LOOT.forEach((l, i) => { l.member = [MEMBER_LOOT[i]]; });
+
+// 夢の世界（月額メンバー・月1,100円から）。ひと掘りで寝落ちしたとき、1回の冒険で1度だけ入れる
+// 夢の中は、あべこべ：眠った目で掘り、使った目は起きる。起きている目が3つ出たら、目が覚めて夢のお宝も消える
+const DREAM = {
+  layers: [ // from＝夢の中の何マス目から、mul＝夢のお宝の値段の倍率
+    { from: 0, name: '雲の層',     soil: '#8f86c9', dark: '#7a70b8', stone: '#e8e4ff', mul: 1 },
+    { from: 4, name: 'ひつじの層', soil: '#b9a3cf', dark: '#9f88b9', stone: '#fffaf0', mul: 1.6 },
+    { from: 9, name: 'お菓子の層', soil: '#e08fb0', dark: '#c27494', stone: '#fff0c4', mul: 2.5 },
+  ],
+  // 層ごとの夢のお宝。[絵, 名前, 値段の倍率]
+  loot: [
+    [['pillowCloud', '雲のまくら', 1], ['skateDream', '星のスケボー', 1.4]],
+    [['sheepDoll', 'ひつじのぬいぐるみ', 1], ['yarnGold', '金の毛糸玉', 1.4]],
+    [['dumbCake', 'ケーキのダンベル', 1], ['surfCandy', 'あめのサーフボード', 1.4]],
+  ],
+  base: 2.5,   // 夢のお宝の値段＝寝落ちした所のふつうのお宝 × これ × 層の mul（計算では、埋まった分の3〜5割ほどを取り返せる。3回に1回は何も残らない）
+  zoroMul: 3,  // 夢の中のゾロ目
+};
+// 夢から持ち帰ったとき（金額がこれ未満）
+const DREAM_RANKS = [
+  [1, '夢でも手ぶら'],
+  [1000000, '夢見る人'],
+  [10000000, '夢の採掘者'],
+  [100000000, '夢の億万長者'],
+  [Infinity, '夢のほうが本番の人'],
+];
+// 夢の中の、目覚めのだんかい（起きている目の数ごと）
+const DREAM_WORDS = ['ぐっすり', 'ぐっすり', 'すやすや', 'うとうと', 'まぶたがピクピク', '起きそう', '起きる'];
+
+// ダイ助の着せかえ（月額メンバー・月550円から）。shirt＝服の色、line＝飾りの色
+const WEARS = [
+  { id: '',       name: 'いつもの黒T' },
+  { id: 'jersey', name: 'ジャージ',     shirt: '#2f6fd6', line: '#fff', m: 1 },
+  { id: 'pajama', name: 'パジャマ',     shirt: '#9fc6ff', line: '#fff', m: 1 },
+  { id: 'coat',   name: '白衣',         shirt: '#f4f6f8', line: '#8d99a5', m: 1 },
+  { id: 'gold',   name: '金のTシャツ', shirt: '#ffc93c', line: '#fff6c4', m: 1 },
+];
+
+// お祝いメッセージのイベント（今回かぎり）。now＝OFUSE の応援の合計。手で書きかえる
+const CHEER = { now: 0, goal: 160000, url: 'https://ofuse.me/gunhana_games' };
 
 // ひと掘りの始めに選ぶ穴（2回目から）。穴ごとに、いい帰り時や掘り方が変わる
 // rich＝お宝の倍率、chest・nest＝ふやす数、grow＝1マス深くなるごとの倍率、goal＝約束の深さ（マス）、awake＝帰るとき、起きている目1つごとに何倍か、dawn＝朝になるまでに掘れる回数
@@ -318,6 +385,9 @@ const HOLES = {
   mole:    { icon: 'mole',     name: 'モグラの多い穴',   text: 'お宝が1.5倍。でもモグラの巣が6つ多い', rich: 1.5, nest: 6 },
   quiet:   { icon: 'futon',    name: '静かな穴',         text: '30分寝るのが2回できる。でもお宝の値段は5分の1', rich: .2, naps: 2 },
   clock:   { icon: 'clock',    name: '時計の落ちてる穴', text: '目覚まし時計を持って始まる。でもお宝の値段は3分の1', rich: .33, clock: true },
+  // ここから下は、月額メンバーの穴（m＝いるプラン。1＝月550円から）。sleepy＝帰るとき、眠っている目1つごとに何倍か。zoroUp＝ゾロ目になる割合
+  late:    { icon: 'z6',       name: '夜ふかしの穴',     text: '帰るとき、眠っている目1つごとにお宝が2.2倍。でも元の値段は半分', sleepy: 2.2, rich: .5, m: 1 },
+  zoro:    { icon: 'd5',       name: 'ゾロ目の穴',       text: 'ゾロ目が出やすい。ゾロ目は4倍掘れて、目が全部起きる。でもお宝は3分の1', zoroUp: .1, zoroMul: 4, zoroWake: true, rich: .33, m: 1 },
 };
 
 // 帰って寝たとき（金額がこれ未満）
@@ -403,6 +473,11 @@ const MICRO = {
     // ダイ助のオリジナル
     ['寝てません'], ['まばたきです'], ['考えごとです'], ['目を休めただけ'], ['祈ってました'],
   ],
+  // 月額メンバーだけに出る言い訳（全部、ダイ助のオリジナル）
+  mexcuses: [
+    ['夢の中で\n掘ってました'], ['目を閉じたほうが\n集中できる'], ['まぶたの\n筋トレです'], ['今のは\n瞑想です'], ['寝たふりの\n練習です'],
+    ['時差ボケです'], ['起きてる夢を\n見てました'], ['ライトが\nまぶしくて'], ['土の声を\n聞いてました'], ['いびきは\n効果音です'],
+  ],
 };
 
 // お宝の形（色ちがいで使い回す）
@@ -411,6 +486,7 @@ const skate = (a, b, hub = '#fff') => `<path d="M6 21q3 11 13 11h26q10 0 13-11" 
 const surf = (a, b, c) => `<g transform="rotate(35 32 32)"><path d="M32 2c11 10 13 24 12 36-1 11-5 19-12 24-7-5-11-13-12-24C19 26 21 12 32 2z" fill="${a}"/><path d="M20 30h24v8H20z" fill="${b}"/><path d="M32 5v54" stroke="${c}" stroke-width="3"/></g>`;
 const bike = (a, b) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="42" r="12" stroke="${a}" stroke-width="5"/><circle cx="49" cy="42" r="12" stroke="${a}" stroke-width="5"/><path d="M15 42l10-19h17l7 19M25 23l7 19h-17M32 42l10-19-2-8h8M20 17h9" stroke="${b}" stroke-width="4.500"/></g>`;
 const pan = (a, b) => `<path d="M38 38l20 20" stroke="${b}" stroke-width="9" stroke-linecap="round"/><circle cx="26" cy="26" r="22" fill="${b}"/><circle cx="26" cy="26" r="17" fill="${a}"/><path d="M15 23q3-8 11-9" stroke="#fff" stroke-opacity=".65" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+const pillow = (a, b) => `<path d="M7 22q0-10 10-10h30q10 0 10 10v20q0 10-10 10H17q-10 0-10-10z" fill="${a}"/><path d="M7 22l-4-6M57 22l4-6M7 42l-4 6M57 42l4 6" stroke="${a}" stroke-width="5" stroke-linecap="round"/><path d="M20 32q12 6 24 0" stroke="${b}" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M15 20q5-4 12-4" stroke="#fff" stroke-opacity=".7" stroke-width="3" fill="none" stroke-linecap="round"/>`;
 const cup = (a, b) => `<path d="M24 5q-5 5 0 10M36 5q-5 5 0 10" stroke="#d9c7b4" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M46 28h6q8 8-7 16" fill="none" stroke="${b}" stroke-width="5"/><path d="M10 21h38v19q0 15-14 15H24q-14 0-14-15z" fill="${a}"/><ellipse cx="29" cy="22" rx="19" ry="6" fill="${b}"/><ellipse cx="29" cy="22" rx="15" ry="4" fill="#4a2410"/>`;
 
 // お宝などの絵（64×64）
@@ -451,10 +527,24 @@ const ICONS = {
   hand: '<path d="M22 34L15 9M33 32L40 7" stroke="#2b1a10" stroke-width="13" stroke-linecap="round"/><rect x="14" y="28" width="34" height="30" rx="11" fill="#ffd2ab" stroke="#2b1a10" stroke-width="3"/><path d="M22 34L15 9M33 32L40 7" stroke="#ffd2ab" stroke-width="8" stroke-linecap="round"/><path d="M34 42h12M34 50h11" stroke="#2b1a10" stroke-width="3" stroke-linecap="round"/>',
   sauna: '<path d="M20 22q-6-6 0-12M32 20q-6-7 0-14M44 22q-6-6 0-12" stroke="#ff8a3c" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M8 30h48l-4 26H12z" fill="#b8702c"/><path d="M8 36h48M11 48h42" stroke="#ffcf3f" stroke-width="4"/><path d="M22 30v26M32 30v26M42 30v26" stroke="#8d4f1b" stroke-width="2"/>',
   chest: '<path d="M8 28q0-16 14-16h20q14 0 14 16z" fill="#b8702c"/><rect x="8" y="28" width="48" height="25" rx="3" fill="#8d4f1b"/><path d="M8 28h48" stroke="#ffcf3f" stroke-width="5"/><path d="M18 12v41M46 12v41" stroke="#ffcf3f" stroke-width="4"/><rect x="26" y="23" width="12" height="14" rx="2" fill="#ffe38a"/><circle cx="32" cy="29" r="2.500" fill="#6a3b10"/>',
+  dumbPillow: dumb('#f4f1ff', '#c9cff5', '#aab4bd'),
+  maskClay: '<path d="M4 30h56" stroke="#7c4322" stroke-width="4"/><path d="M8 26q12-10 24-3 12-7 24 3v8q-5 13-17 10-5-2-7-6-2 4-7 6Q13 47 8 34z" fill="#c9814c"/><path d="M14 33q5 4 11 0M39 33q5 4 11 0" stroke="#7c4322" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M12 24q6-5 12-4" stroke="#f0c39a" stroke-width="3" fill="none" stroke-linecap="round"/>',
+  pillowIce: pillow('#b4e6fb', '#5da7d6'),
+  lampSun: '<path d="M10 40q22-14 44 0" stroke="#2b1a10" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M10 40q22-14 44 0" stroke="#ff8a3c" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="32" cy="22" r="17" fill="#ffd84d" opacity=".45"/><circle cx="32" cy="24" r="11" fill="#fff6c4" stroke="#d99407" stroke-width="3"/><path d="M32 3v6M14 10l4 4M50 10l-4 4M8 24h5M51 24h5" stroke="#ffcb2e" stroke-width="3" stroke-linecap="round"/>',
+  pillowCloud: pillow('#f3f0ff', '#a99fdc'),
+  skateDream: skate('#7a6cc4', '#ffe36b', '#fff6c4'),
+  sheepDoll: '<g fill="#fff"><circle cx="18" cy="34" r="12"/><circle cx="32" cy="26" r="14"/><circle cx="44" cy="34" r="12"/><circle cx="26" cy="42" r="12"/><circle cx="40" cy="44" r="11"/></g><path d="M18 52v6M42 52v6" stroke="#5a4a6a" stroke-width="5" stroke-linecap="round"/><ellipse cx="50" cy="24" rx="9" ry="10" fill="#5a4a6a"/><circle cx="52" cy="22" r="1.8" fill="#fff"/><path d="M57 19q5-1 4 5" stroke="#d8c2a0" stroke-width="3" fill="none"/><circle cx="28" cy="30" r="3" fill="#ffb3c8"/>',
+  yarnGold: '<circle cx="30" cy="32" r="22" fill="#ffcb2e"/><path d="M12 26q18-10 36 4M10 36q20-8 40 6M18 48q12-22 26-34M28 54q2-22 16-36" stroke="#d99407" stroke-width="3" fill="none"/><path d="M50 46q8 4 10 12" stroke="#ffcb2e" stroke-width="3" fill="none" stroke-linecap="round"/>',
+  dumbCake: dumb('#fff0f5', '#ff9ec4', '#c98d5e'),
+  surfCandy: surf('#ff9ec4', '#ffd1e6', '#fff'),
   mole: '<path d="M10 56c0-28 8-44 22-44s22 16 22 44z" fill="#5d4a44"/><ellipse cx="32" cy="35" rx="13" ry="9" fill="#cfae9c"/><ellipse cx="32" cy="30" rx="6" ry="4.500" fill="#ff7f95"/><circle cx="21" cy="25" r="2.500" fill="#111"/><circle cx="43" cy="25" r="2.500" fill="#111"/><path d="M4 46l9-4 4 10-8 4zM60 46l-9-4-4 10 8 4z" fill="#f0c2ad"/><path d="M27 40q5 4 10 0" stroke="#5d4a44" stroke-width="2.500" fill="none"/>',
 };
 
 /* ---------- 7日間配信 ---------- */
+// 色ちがいのお宝
+ICONS.clockBone = ICONS.clock.replace(/#e23b3b/g, '#cbbb92').replace(/#ffc93c/g, '#f2e8cd').replace('#fffaf0', '#fff8e4');
+ICONS.futonGold = ICONS.futon.replace('#4a5bb0', '#d99407').replace('#cfe0ff', '#fff6c4');
+
 const LIVE = {
   days: 7,
   digs: 3,        // 1日に掘る回数
@@ -573,6 +663,10 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
+// 月額メンバーの段（0＝なし、1＝月550円、2＝月1,100円、3＝月3,300円）。共通ファイル gunhana-support.js が決める
+const lvl = () => { try { return window.ghMember ? window.ghMember.level() : 0; } catch { return 0; } };
+let dress = WEARS[0]; // いまの着せかえ
+function wearChanged() { dress = lvl() >= 1 && WEARS.find(w => w.id === (store.get('horidice-wear') || '')) || WEARS[0]; }
 
 // サイコロの目の絵（予告振りで選ぶ）
 for (let v = 1; v <= 6; v++) ICONS['d' + v] = '<rect x="4" y="4" width="56" height="56" rx="11" fill="#fff" stroke="#cdbb98" stroke-width="2"/>' + { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[v].map(p => `<circle cx="${17 + p % 3 * 15}" cy="${17 + Math.floor(p / 3) * 15}" r="${v === 1 ? 9 : 5.5}" fill="${v === 1 ? '#d92b2b' : '#2b1a10'}"/>`).join('');
@@ -621,7 +715,8 @@ const allAsleep = (s, d) => d.every(v => s.asleep[v - 1]);
 function rollFor(s) {
   let d;
   if (s.two) return rollDice(s).slice(1);
-  do d = rollDice(s); while (sleepers(s) < 2 && allAsleep(s, d));
+  const zu = holeOf(s).zoroUp; // ゾロ目の穴：寝落ちしない目のときだけ、ゾロ目にそろうことがある（寝落ち確率は変わらない）
+  do { d = rollDice(s); if (zu && !allAsleep(s, d) && rand(s) < zu) d = [d[0], d[0], d[0]]; } while (sleepers(s) < 2 && allAsleep(s, d));
   return d;
 }
 // 寝落ちしても起きられるか。いちばん大きい目が1つ起きる。why＝起きたわけ
@@ -644,7 +739,7 @@ const richAt = (s, depth) => s.rich * (holeOf(s).grow || 1) ** depth; // 穴ご�
 // 帰るときに、穴の決まりで何倍になるか
 function homeMul(s) {
   const h = holeOf(s);
-  return h.goal ? (s.depth >= h.goal ? h.goalMul : .5) : h.awake ? h.awake ** (6 - sleepers(s)) : 1;
+  return h.goal ? (s.depth >= h.goal ? h.goalMul : .5) : h.awake ? h.awake ** (6 - sleepers(s)) : h.sleepy ? h.sleepy ** sleepers(s) : 1;
 }
 const worth = s => Math.round(total(s) * homeMul(s)); // いま帰ったときの金額
 // n マス掘ったときの、ふつうのお宝のだいたいの値段
@@ -655,12 +750,13 @@ function guess(s, n) {
 const layerUp = i => Math.round(normalAvg(i) / normalAvg(i - 1)); // 前の層の何倍か
 function makeLoot(s, depth, rare, prize = 1) {
   const L = LOOT[layerAt(depth)];
-  const pool = rare ? L.rare : L.normal, [icon, name, base] = pool[randN(s, pool.length)];
+  const pool = rare ? (lvl() >= 1 ? [...L.rare, ...L.member] : L.rare) : L.normal, [icon, name, base] = pool[randN(s, pool.length)];
   const v = base * prize * richAt(s, depth) * deepMul(depth) * (1 - P.valueSpread + rand(s) * P.valueSpread * 2);
   const unit = 10 ** Math.max(1, Math.floor(Math.log10(v)) - 1);
   return { icon, name, value: Math.max(10, Math.round(v / unit) * unit) };
 }
 const total = s => s.bag.reduce((a, b) => a + b.value, 0);
+const bagNow = () => S.dream ? S.dream.bag : S.bag; // 夢の中では、夢のお宝
 function stealBest(s) {
   if (!s.bag.length) return null;
   let i = 0;
@@ -706,8 +802,9 @@ function applyPick(s, kind, item) {
 }
 // ひと掘りの穴
 function drawHoles(s) {
-  const ids = Object.keys(HOLES), a = ids.splice(randN(s, ids.length), 1)[0];
-  return [a, ids[randN(s, ids.length)]];
+  const ids = Object.keys(HOLES).filter(k => (HOLES[k].m || 0) <= lvl()), mine = ids.filter(k => HOLES[k].m); // メンバーには、半分の割合で限定の穴が出る
+  const a = mine.length && rand(s) < .5 ? mine[randN(s, mine.length)] : ids[randN(s, ids.length)], rest = ids.filter(k => k !== a);
+  return [a, rest[randN(s, rest.length)]];
 }
 function applyHole(s, id) {
   const h = HOLES[id]; s.hole = id;
@@ -790,7 +887,7 @@ function initAudio() {
   wireSound(new C());
   let beatAt = 0;
   setInterval(() => {
-    const now = ac.currentTime, rest = phase === 'title' || phase === 'result' || view.futon, r = rest ? 0 : riskOf(sleepers(S));
+    const now = ac.currentTime, rest = phase === 'title' || phase === 'result' || view.futon || !!S.dream, r = rest ? 0 : riskOf(sleepers(S));
     tune.run(now, r, sound === 0 && performance.now() > quiet && !['doze', 'collapse', 'night', 'nap'].includes(phase), phase === 'title' ? 'title' : rest ? 'rest' : S.live ? 'live' : 'solo', layerAt(view.d));
     const deep = rest ? 0 : view.d;
     air.run(now, deep);
@@ -970,7 +1067,7 @@ function drawDecor(c, k, x, y, s, q, now) {
 // 空気中のほこり・水晶のきらめき・火の粉
 function drawMotes(now, camY) {
   const k = layerAt(Math.max(0, view.d)), t = CALM ? 0 : now / 1000;
-  cx.fillStyle = ['#ffe9c0', '#ffd9c0', '#fff6d8', '#d4f4ff', '#e6ccff', '#ffb04a'][k];
+  cx.fillStyle = S.dream ? '#fff6ff' : ['#ffe9c0', '#ffd9c0', '#fff6d8', '#d4f4ff', '#e6ccff', '#ffb04a'][k];
   for (let i = 0; i < 16; i++) {
     const x = hash(i, 31) * W + Math.sin(t * .6 + i) * 16, y = (((hash(i, 32) * H + t * (k === 5 ? -42 : 8) * (.5 + hash(i, 33)) - camY * .5) % H) + H) % H;
     if (y < 12 - camY) continue;
@@ -1002,7 +1099,7 @@ function drawRays(x, y, r, now, a) {
 // 出た物を、足元から飛び出させる。bag なら、そのあと袋へ飛んでいく
 function popUp(icon, rare, bag) {
   const hold = rare ? .75 : .42;
-  view.fx.push({ kind: 'pop', icon, rare, hold, at: performance.now(), n: bag ? Math.min(S.bag.length, 11) - 1 : -1 });
+  view.fx.push({ kind: 'pop', icon, rare, hold, at: performance.now(), n: bag ? Math.min(bagNow().length, 11) - 1 : -1 });
   if (bag) view.bagAt = performance.now() + (hold + .2) * 1000;
 }
 const fx = (kind, size = 1) => view.fx.push({ kind, size, at: performance.now(), hold: kind === 'boom' ? .7 : .15 });
@@ -1092,7 +1189,9 @@ function drawHero(c, x, y, s, o = {}) {
   }
   if (!o.bed) {
     c.fillStyle = ink; rr(c, -11, 17, 9, 6, 2.5); c.fill(); rr(c, 2, 17, 9, 6, 2.5); c.fill();
-    fill('shirt', '#2c2f38'); line('shirt', ink, 1.8);
+    const wr = o.wear || dress;
+    fill('shirt', wr.shirt || '#2c2f38'); line('shirt', ink, 1.8);
+    if (wr.id) drawWear(c, wr);
     both(() => { c.fillStyle = skin; c.strokeStyle = ink; c.lineWidth = 1.6; c.beginPath(); c.ellipse(17, 17.5, 3, 4, 0, 0, 7); c.fill(); c.stroke(); });
     fill('neck', shade);
     c.fillStyle = '#fffaf0'; rr(c, -4.2, 11, 8.4, 8, 1.8); c.fill(); c.fillStyle = '#d92b2b'; c.beginPath(); c.arc(0, 15, 1.9, 0, 7); c.fill();
@@ -1125,6 +1224,46 @@ function drawHero(c, x, y, s, o = {}) {
   else { line('cheek', shade, .8); fill('smile', '#b65a4c'); fill('teeth', '#fff'); line('smile', '#5c2a1f', .7); c.strokeStyle = shade; c.lineWidth = .8; c.beginPath(); c.moveTo(-2.200, 6.700); c.quadraticCurveTo(0, 7.200, 2.200, 6.700); c.stroke(); }
   if (!o.noLamp) drawLamp(c);
   c.restore();
+}
+// 着せかえの飾り
+function drawWear(c, w) {
+  c.save(); c.clip(HERO.shirt); c.strokeStyle = c.fillStyle = w.line; c.lineCap = 'round';
+  if (w.id === 'jersey') { c.lineWidth = 1.6; for (const x of [-12, 12]) { c.beginPath(); c.moveTo(x, 9); c.lineTo(x * 1.25, 21); c.stroke(); } }
+  else if (w.id === 'pajama') { for (const [a, b] of [[-11, 13], [-8, 18], [9, 12], [12, 17], [-14, 19], [6, 18], [-6, 10]]) { c.beginPath(); c.arc(a, b, .95, 0, 7); c.fill(); } }
+  else if (w.id === 'coat') { c.lineWidth = 1.1; c.beginPath(); c.moveTo(-6, 8); c.lineTo(-4.6, 20); c.moveTo(6, 8); c.lineTo(4.6, 20); c.stroke(); c.strokeRect(8, 14, 4.5, 3); }
+  else if (w.id === 'gold') { c.globalAlpha = .85; c.lineWidth = 1.3; c.beginPath(); c.moveTo(-12, 12); c.lineTo(-9.5, 17); c.moveTo(10, 10.5); c.lineTo(12, 14); c.stroke(); }
+  c.restore();
+}
+// 夢の世界の景色
+function drawDreamWorld(now, camY) {
+  const g = cx.createLinearGradient(0, -camY - 300, 0, -camY);
+  g.addColorStop(0, '#1b1440'); g.addColorStop(1, '#5a4593');
+  cx.fillStyle = g; cx.fillRect(-20, -20, W + 40, H + 40);
+  if (camY < 0) {
+    cx.fillStyle = '#fff';
+    for (let i = 0; i < 40; i++) { const s = 1.4 + hash(i, 13) * 1.8; cx.globalAlpha = CALM ? 1 : .6 + .4 * Math.sin(now / 500 + i * 1.7); cx.fillRect(hash(i, 11) * W, -camY - 30 - hash(i, 12) * 380, s, s); }
+    cx.globalAlpha = 1; drawMoon(cx, W * .78, -camY - 120, 24);
+  }
+  const first = Math.floor(camY / T) - 1, last = Math.ceil((camY + H) / T) + 1, mid = midX();
+  for (let r = Math.max(0, first); r <= last; r++) {
+    const k = dLayerAt(r), y = r * T - camY;
+    cx.fillStyle = DREAM.layers[k].soil; cx.fillRect(-20, y, W + 40, T + 1);
+    if (r > 0 && dLayerAt(r - 1) !== k) { cx.fillStyle = DREAM.layers[k - 1].soil; cx.beginPath(); cx.moveTo(-20, y - 1); for (let x = -20; x <= W + 20; x += 16) cx.lineTo(x, y + 8 + Math.sin(x * .045 + r) * 7); cx.lineTo(W + 20, y - 1); cx.fill(); }
+  }
+  for (let r = Math.max(0, first); r <= last; r++) {
+    const k = dLayerAt(r), y = r * T - camY;
+    for (let i = 0; i < 5; i++) {
+      const x = hash(r, i + 60) * W, yy = y + hash(i, r + 61) * T, q = hash(r + 7, i);
+      if (Math.abs(x - mid) < 56) continue; // 穴の通り道には置かない
+      if (k === 0) { cx.fillStyle = 'rgba(255,255,255,.35)'; for (const [a, b, z] of [[-12, 2, 9], [0, -4, 12], [12, 2, 9]]) { cx.beginPath(); cx.arc(x + a, yy + b, z * (.7 + q * .6), 0, 7); cx.fill(); } }
+      else if (k === 1) { if (i % 2) continue; cx.globalAlpha = .75; drawSheep(x, yy, .45 + q * .2); cx.globalAlpha = 1; }
+      else { cx.fillStyle = ['#fff0c4', '#ff9ec4', '#9fe0ff'][i % 3]; cx.beginPath(); cx.arc(x, yy, 5 + q * 6, 0, 7); cx.fill(); cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, yy, 3 + q * 3, 0, 4); cx.stroke(); }
+    }
+  }
+  if (camY < 0) { // 夢の入り口の雲
+    cx.fillStyle = '#e8e4ff';
+    for (let i = 0; i < 12; i++) { cx.beginPath(); cx.arc(i / 11 * W, -camY + 2 + Math.sin(i * 1.7) * 3, 18 + hash(i, 70) * 12, Math.PI, 0); cx.fill(); }
+  }
 }
 // ヘッドライト
 function drawLamp(c) {
@@ -1177,6 +1316,7 @@ function frame(now) {
   cx.save();
   cx.translate(view.shake > 7 ? (Math.random() - .5) * view.shake : 0, (Math.random() - .5) * view.shake); // 小さいゆれは、たてだけ
 
+  if (S.dream) drawDreamWorld(now, camY); else {
   // 空
   const g = cx.createLinearGradient(0, -camY - 400, 0, -camY);
   g.addColorStop(0, '#0d1030'); g.addColorStop(1, '#34407e');
@@ -1197,11 +1337,13 @@ function frame(now) {
     for (let i = 0; i < 18; i++) { const x = hash(i, 41) * W, s = 4 + hash(i, 42) * 5; cx.moveTo(x, -camY - 3); cx.lineTo(x - 3, -camY - 4 - s); cx.moveTo(x + 1, -camY - 3); cx.lineTo(x + 3, -camY - 3 - s); }
     cx.stroke();
   }
+  }
 
   // 穴
   const mid = midX(), sw = 72, bottom = view.d * T + 24 - camY;
   if (view.d >= .05) {
-  cx.fillStyle = '#1d110b'; rr(cx, mid - sw / 2, -camY - 6, sw, bottom + camY + 6, [0, 0, 12, 12]); cx.fill();
+  cx.fillStyle = S.dream ? 'rgba(42,30,86,.7)' : '#1d110b'; rr(cx, mid - sw / 2, -camY - 6, sw, bottom + camY + 6, [0, 0, 12, 12]); cx.fill();
+  if (!S.dream) {
   cx.strokeStyle = '#9a6531'; cx.lineWidth = 6;
   for (let r = 2; r * T < view.d * T - 30; r += 3) {
     const y = r * T - camY; if (y < -50 || y > H) continue;
@@ -1210,16 +1352,17 @@ function frame(now) {
   for (let r = 5; r < view.d - 1; r += 6) { const y = r * T - camY + 14; if (y < -40 || y > H) continue; cx.fillStyle = 'rgba(255,200,90,.2)'; cx.beginPath(); cx.arc(mid + 20, y, 22, 0, 7); cx.fill(); cx.fillStyle = '#6b4a33'; cx.fillRect(mid + 15, y - 9, 10, 4); cx.fillStyle = '#ffe08a'; rr(cx, mid + 16, y - 5, 8, 11, 2); cx.fill(); }
   cx.strokeStyle = '#d9b27c'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(mid - 24, -camY - 6); cx.lineTo(mid - 24, bottom - 30); cx.stroke();
   }
+  }
 
   // 暗さ
-  const hy = view.d * T - camY, dark = Math.min(.62, view.d * .03);
+  const hy = view.d * T - camY, dark = S.dream ? .12 : Math.min(.62, view.d * .03);
   const lg = cx.createRadialGradient(mid, hy + 60, 60, mid, hy + 60, H * .75);
   lg.addColorStop(0, 'rgba(255,220,140,.2)'); lg.addColorStop(.35, `rgba(8,4,10,${dark * .35})`); lg.addColorStop(1, `rgba(8,4,10,${dark})`);
   cx.fillStyle = lg; cx.fillRect(-20, -20, W + 40, H + 40);
   drawMotes(now, camY);
 
   // 次の層の看板（ひと掘りだけ。配信はコメントが重なる）
-  if (!S.live && view.d >= 0) LAYERS.forEach((n, i) => {
+  if (!S.live && !S.dream && view.d >= 0) LAYERS.forEach((n, i) => {
     const y = n.from * T - camY, a = Math.min(1, (y - 90) / 5, S.bag.length ? (H - 66 - y) / 5 : 1); if (!i || y < -30 || y > H + 30 || a <= 0) return; // 上の表示や、袋のお宝とは重ねない
     cx.globalAlpha = a;
     cx.fillStyle = '#b87a38'; cx.fillRect(50, y, 8, 30);
@@ -1228,7 +1371,7 @@ function frame(now) {
     cx.fillStyle = '#c8321d'; cx.font = '16px "Dela Gothic One",sans-serif'; cx.fillText(`お宝${layerUp(i)}倍`, 59, y + 5); cx.globalAlpha = 1;
   });
   // 宝箱とモグラの巣
-  for (const k in S.feats) {
+  if (!S.dream) for (const k in S.feats) {
     const y = k * T - camY; if (y < -40 || y > H + 40) continue;
     const nest = S.feats[k] === 'nest';
     cx.fillStyle = nest ? '#2a1a14' : S.feats[k] === 'bean' ? 'rgba(120,230,170,.28)' : 'rgba(255,214,90,.28)';
@@ -1238,13 +1381,13 @@ function frame(now) {
   // 選ぶとどこまで掘れるか
   cx.font = '20px "Dela Gothic One",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
   for (const v of view.ghosts) {
-    const y = (S.depth + v * S.boost) * T - camY;
+    const y = (S.dream ? S.dream.depth + v : S.depth + v * S.boost) * T - camY;
     cx.strokeStyle = '#fff'; cx.lineWidth = 2.5; cx.setLineDash([6, 5]); rr(cx, mid - 36, y - 21, 72, 42, 8); cx.stroke(); cx.setLineDash([]);
     cx.fillStyle = '#fffaf0'; rr(cx, mid + 44, y - 15, 30, 30, 7); cx.fill();
     cx.fillStyle = '#2b1a10'; cx.fillText(v, mid + 59, y + 1);
   }
 
-  const risk = riskOf(sleepers(S)), drowsy = risk >= 30 && phase !== 'home';
+  const risk = S.dream ? 0 : riskOf(sleepers(S)), drowsy = risk >= 30 && phase !== 'home';
   const calm = now % 3900, life = { swing: view.swing, drowsy, sq: view.sq + (view.sleep ? .02 : .008) * Math.sin(now / (view.sleep ? 700 : 420)), blink: calm < 110 || (calm > 230 && calm < 320) };
   if (view.futon) drawFuton(cx, mid, -camY - 27, 1);
   else if (view.d < .05 && !view.rocks) drawHero(cx, mid, -camY - 31, 1.35, life);
@@ -1276,7 +1419,7 @@ function frame(now) {
   if (view.show) drawShow(now);
   if (S.live) liveTick(now, dt, risk);
   else if (phase !== 'title') { // 金額は、数えるように増える
-    const v = worth(S); shownM += (v - shownM) * (1 - Math.exp(-dt * 9)); if (Math.abs(v - shownM) < Math.max(1, v * .002)) shownM = v;
+    const v = S.dream ? dTotal(S) : worth(S); shownM += (v - shownM) * (1 - Math.exp(-dt * 9)); if (Math.abs(v - shownM) < Math.max(1, v * .002)) shownM = v;
     const s = yen(Math.round(shownM)); if ($('money').textContent !== s) $('money').textContent = s;
   }
 }
@@ -1375,10 +1518,11 @@ function addBook(k, names) {
 const flat = e => e[0].replace('\n', '');
 // 言い訳は、全部出るまで同じ物を出さない
 function excuse() {
-  if (told.length >= MICRO.excuses.length) told.length = 0;
-  const seen = getList('horidice-told'), rest = MICRO.excuses.filter(x => !told.includes(x)), fresh = rest.filter(x => !seen.includes(flat(x)));
+  const all = lvl() >= 1 ? [...MICRO.excuses, ...MICRO.mexcuses] : MICRO.excuses; // メンバーには、限定の言い訳もまざる
+  if (all.every(x => told.includes(x))) told.length = 0;
+  const seen = [...getList('horidice-told'), ...getList('horidice-mtold')], rest = all.filter(x => !told.includes(x)), fresh = rest.filter(x => !seen.includes(flat(x)));
   const e = pickOne(fresh.length ? fresh : rest);
-  told.push(e); addBook('horidice-told', [flat(e)]);
+  told.push(e); addBook(MICRO.mexcuses.includes(e) ? 'horidice-mtold' : 'horidice-told', [flat(e)]);
   return e;
 }
 const said = [];
@@ -1428,35 +1572,37 @@ function drawFaces(cls = '', v = 0) {
 }
 // 6つの目の、どれが起きているか
 function drawEyes() {
-  const [word, color] = DROWSY[sleepers(S)];
-  $('eyes').innerHTML = `<span>眠気 <b style="color:${color}">${word}</b></span><span>${S.asleep.map((a, i) => `<img src="${iconSrc[(a ? 'z' : 'd') + (i + 1)]}" alt="${i + 1}は${a ? '眠っている' : '起きている'}">`).join('')}</span>`;
+  const [word, color] = S.dream ? [DREAM_WORDS[awakeN(S)], DROWSY[awakeN(S)][1]] : DROWSY[sleepers(S)];
+  $('eyes').innerHTML = `<span>${S.dream ? '目覚め' : '眠気'} <b style="color:${color}">${word}</b></span><span>${S.asleep.map((a, i) => `<img src="${iconSrc[(a ? 'z' : 'd') + (i + 1)]}" alt="${i + 1}は${a ? '眠っている' : '起きている'}">`).join('')}</span>`;
 }
 function drawHud() {
   const L = S.live;
-  $('hold').innerHTML = [S.clock && 'clock', L && L.surf && 'surfIce', L && L.ghost && 'ghost'].filter(Boolean).map(k => `<img src="${iconSrc[k]}" alt="">`).join('');
-  const n = LAYERS[layerAt(S.depth) + 1];
+  $('hold').innerHTML = S.dream ? '' : [S.clock && 'clock', L && L.surf && 'surfIce', L && L.ghost && 'ghost'].filter(Boolean).map(k => `<img src="${iconSrc[k]}" alt="">`).join('');
+  const D = S.dream, n = D ? DREAM.layers[dLayerAt(D.depth) + 1] : LAYERS[layerAt(S.depth) + 1];
   $('days').hidden = !L;
   drawDepth(Math.round(view.d));
-  $('unit').textContent = L ? '見ている人' : '持ち帰れば自分のもの';
+  $('unit').textContent = L ? '見ている人' : D ? '目を覚ませば自分のもの' : '持ち帰れば自分のもの';
   if (L) {
     $('days').innerHTML = '<b>配信中</b>' + [...Array(LIVE.days)].map((_, i) => `<i class="${i + 1 < L.day ? 'on' : i + 1 === L.day ? 'now' : ''}"></i>`).join('');
     $('bag').innerHTML = '';
     return;
   }
-  const now = worth(S), box = $('hudR');
+  const now = D ? dTotal(S) : worth(S), box = $('hudR');
   $('money').style.fontSize = yen(now).length > 9 ? '16px' : '';
   if (now > shownM * 1.01) { box.className = 'box'; void box.offsetWidth; box.className = 'box up'; }
   const h = holeOf(S), up = 6 - sleepers(S);
-  if (h.goal) $('unit').textContent = S.depth >= h.goal ? `約束の深さ お宝${h.goalMul}倍` : `${h.goal * 10}mまでは半分`;
+  if (D) { /* 夢の中は、穴の決まりは関係ない */ }
+  else if (h.goal) $('unit').textContent = S.depth >= h.goal ? `約束の深さ お宝${h.goalMul}倍` : `${h.goal * 10}mまでは半分`;
   else if (h.awake) $('unit').textContent = `起きた目${up}つ ${homeMul(S)}倍`;
+  else if (h.sleepy) $('unit').textContent = `眠った目${sleepers(S)}つ ${+homeMul(S).toFixed(1)}倍`;
   else if (h.dawn) $('unit').textContent = `あと${Math.max(0, h.dawn - S.digs)}回で朝`;
-  $('next').textContent = n ? `あと${(n.from - S.depth) * 10}mで お宝${layerUp(layerAt(S.depth) + 1)}倍` : 'いちばん深い層';
+  $('next').textContent = D ? (n ? `あと${(n.from - D.depth) * 10}mで 夢のお宝${+(n.mul / DREAM.layers[dLayerAt(D.depth)].mul).toFixed(1)}倍` : 'いちばん深い夢') : n ? `あと${(n.from - S.depth) * 10}mで お宝${layerUp(layerAt(S.depth) + 1)}倍` : 'いちばん深い層';
   const late = Math.round(view.bagAt - performance.now()); // 飛んでいるお宝は、着いてから袋に出す
-  $('bag').innerHTML = S.bag.slice(-11).map((b, i, a) => `<img src="${iconSrc[b.icon]}" alt="${b.name}"${late > 0 && i === a.length - 1 ? ` style="animation:bagin .2s ${late}ms both"` : ''}>`).join('');
+  $('bag').innerHTML = bagNow().slice(-11).map((b, i, a) => `<img src="${iconSrc[b.icon]}" alt="${b.name}"${late > 0 && i === a.length - 1 ? ` style="animation:bagin .2s ${late}ms both"` : ''}>`).join('');
 }
 function drawDepth(d) {
   if (S.live) { $('depth').textContent = `${S.live.day}日目`; const n = LAYERS[layerAt(d) + 1]; $('next').textContent = `地下${d * 10}m` + (n ? ` 次の層まで${(n.from - d) * 10}m` : ''); }
-  else $('depth').textContent = `地下 ${d * 10}m`;
+  else $('depth').textContent = S.dream ? `夢の中 ${d * 10}m` : `地下 ${d * 10}m`;
 }
 function msg(t) { $('btns').hidden = $('dares').hidden = true; $('tip').textContent = SKIP.slice(1, 5).includes(phase) && !store.get('horidice-skip') ? '上の画面をタップすると早送り' : ''; $('msg').textContent = t; }
 function toast(t, sub = '', cls = '', sec = 1.4) {
@@ -1479,7 +1625,7 @@ function save(stage, more) {
   writeSave();
 }
 const getSave = m => { try { return JSON.parse(store.get(saveKey(m))); } catch { return null; } };
-const saveText = s => s.S.live ? `配信${s.S.live.day}日目` : `地下${s.S.depth * 10}m`;
+const saveText = s => s.S.live ? `配信${s.S.live.day}日目` : s.S.dream ? `夢の中${s.S.dream.depth * 10}m` : `地下${s.S.depth * 10}m`;
 let mode = 'solo';
 // タイトルで選んだとき。続きがあれば、どちらで始めるかを聞く
 async function begin(m) {
@@ -1487,7 +1633,7 @@ async function begin(m) {
   const s = getSave(m);
   if (!s) return start(m);
   const k = await ask('前の続きがある', '', [
-    ['go', s.S.live ? 'coffee' : 'chest', '続きから', saveText(s) + ' ' + (s.S.live ? people(s.S.live.viewers) : yen(total(s.S)))],
+    ['go', s.S.live ? 'coffee' : 'chest', '続きから', saveText(s) + ' ' + (s.S.live ? people(s.S.live.viewers) : yen(s.S.dream ? s.S.dream.bag.reduce((a, b) => a + b.value, 0) : total(s.S)))],
     ['new', 'dumbClay', '最初から', '前の続きは消える'],
     ['no', 'futon', 'やめておく', 'タイトルにもどる'],
   ]);
@@ -1500,14 +1646,17 @@ function start(m, from) {
   if (mode === 'live' && !from) { S.live = newLive(); S.naps = 0; shownV = 0; }
   if (from && S.live) shownV = S.live.viewers;
   if (!from) fillFeats(S, 40); $('chat').innerHTML = '';
-  view = newView(S.depth); shownM = worth(S);
+  view = newView(S.dream ? S.dream.depth : S.depth); view.sleep = !!S.dream; shownM = S.dream ? dTotal(S) : worth(S);
   $('fade').className = ''; void $('fade').offsetWidth; $('fade').className = 'on';
   $('title').hidden = $('result').hidden = true; $('hud').hidden = false;
   $('pick').hidden = true;
   dieEls.forEach(e => { e.style.opacity = ''; e.hidden = false; e.className = 'die'; e.disabled = true; });
   msg(''); $('mute').hidden = false; $('mute').textContent = 'メニュー';
   drawFaces(); drawHud();
-  if (from && from.stage === 'decide') decide();
+  if (from && from.stage === 'dream') dreamDecide();
+  else if (from && from.stage === 'droll') dreamRoll(from.dice);
+  else if (from && from.stage === 'ddig') dreamDig(from.n, from.used);
+  else if (from && from.stage === 'decide') decide();
   else if (from && from.stage === 'roll') roll(from);
   else if (from && from.stage === 'dig') { lastRisk = from.lastRisk; dig(from.n, from.used); }
   else if (S.live) morning();
@@ -1516,7 +1665,7 @@ function start(m, from) {
 }
 async function pickHole() {
   save('hole');
-  const id = await ask('どの穴を掘る？', '', drawHoles(S).map(k => [k, HOLES[k].icon, HOLES[k].name, HOLES[k].text]));
+  const id = await ask('どの穴を掘る？', '', drawHoles(S).map(k => [k, HOLES[k].icon, (HOLES[k].m ? '★ ' : '') + HOLES[k].name, HOLES[k].text]));
   applyHole(S, id); view.d = S.depth;
   drawFaces(); drawHud(); SE.get(); toast(HOLES[id].name, HOLES[id].text, 'gold', 1.5);
   await wait(1100);
@@ -1657,8 +1806,9 @@ async function roll({ two = false, call = 0, dice: old } = {}) {
     await wait(1100);
   }
   if (isZoro(dice)) {
-    const n = dice[0] * P.zoroMul * S.boost;
-    toast('ゾロ目！', `${n * 10}m掘れて、使った目も眠らない`, 'gold', 1.7);
+    const h = holeOf(S), n = dice[0] * (h.zoroMul || P.zoroMul) * S.boost;
+    if (h.zoroWake) { S.asleep.fill(false); drawFaces('back'); }
+    toast('ゾロ目！', `${n * 10}m掘れて、${h.zoroWake ? '目が全部起きた' : '使った目も眠らない'}`, 'gold', 1.7);
     msg(''); SE.zoro(); view.shut = null; shout('zoro');
     await wait(1200);
     return dig(n, 0);
@@ -1684,7 +1834,7 @@ function choose(i) {
   phase = 'digging';
   const v = dice[i];
   dieEls.forEach((e, j) => { e.disabled = true; e.classList.remove('ok'); if (j !== i) e.style.opacity = .3; });
-  dig(v * S.boost, v);
+  if (S.dream) dreamDig(v, v); else dig(v * S.boost, v);
 }
 
 async function dig(n, used) {
@@ -1813,7 +1963,7 @@ async function doze() {
   const { v, why } = microSleep(S);
   S.two = false;
   await wait(900);
-  if (!hope) return collapse();
+  if (!hope) return sink();
   // 助かるときも埋まるときも、ここまでは同じ
   const [dream, dreamText] = pickOne(MICRO.dreams);
   view.show = { kind: 'dream', id: dream, text: dreamText }; SE.dream(); msg('……');
@@ -1821,7 +1971,7 @@ async function doze() {
   view.show = { kind: 'crumble' }; SE.crumble(); view.shake = 14;
   await wait(650);
   SE.beat();
-  if (!v) { await wait(350); view.show = null; return collapse(); }
+  if (!v) { await wait(350); view.show = null; return sink(); }
   // まぶたがピクッ
   for (const k of [.82, .7]) { view.lid = k; view.show = null; SE.twitch(); await wait(130); view.lid = 1; await wait(230); }
   const [id, text] = MICRO[why] || pickOne(MICRO.wakes);
@@ -1855,6 +2005,7 @@ async function collapse() {
 
 async function goHome() {
   if (phase !== 'decide') return;
+  if (S.dream) return dreamHome();
   const live = S.live;
   if (live && await ask('ここで配信を終える？', '', [
     ['yes', 'futon', '終えて寝る', `${live.day}日目、${people(live.viewers)}で記録が残る`],
@@ -1878,6 +2029,130 @@ async function climb() {
   }
 }
 
+/* ---------- 夢の世界（月額メンバー・月1,100円から） ---------- */
+const awakeN = s => 6 - sleepers(s);
+const dLayerAt = d => { let i = 0; while (i + 1 < DREAM.layers.length && d >= DREAM.layers[i + 1].from) i++; return i; };
+const dTotal = s => s.dream.bag.reduce((a, b) => a + b.value, 0);
+const canDream = () => !S.live && !S.dreamt && lvl() >= 2;
+const sink = () => canDream() ? enterDream() : collapse(); // 寝落ちして、助からなかったとき
+// 夢の中で振る。起きている目が1つまでなら、目は覚めない
+function dreamRollFor(s) { let d; do d = rollDice(s); while (awakeN(s) < 2 && d.every(v => !s.asleep[v - 1])); return d; }
+const round2 = v => { const unit = 10 ** Math.max(1, Math.floor(Math.log10(v)) - 1); return Math.max(10, Math.round(v / unit) * unit); };
+function dreamLoot(s, n) {
+  const k = dLayerAt(s.dream.depth), [icon, name, f] = DREAM.loot[k][randN(s, DREAM.loot[k].length)];
+  return { icon, name, value: round2(s.dream.base * DREAM.base * DREAM.layers[k].mul * f * digBonus(n) * (1 - P.valueSpread + rand(s) * P.valueSpread * 2)) };
+}
+const dreamGuess = (s, n) => round2(s.dream.base * DREAM.base * DREAM.layers[dLayerAt(s.dream.depth + n)].mul * 1.2 * digBonus(n));
+const fadeIn = () => { $('fade').className = ''; void $('fade').offsetWidth; $('fade').className = 'on'; };
+async function enterDream() {
+  phase = 'doze'; S.dreamt = true; S.two = false;
+  S.dream = { depth: 0, bag: [], base: normalAvg(layerAt(S.depth)) * richAt(S, S.depth) * deepMul(S.depth) };
+  view.show = null; view.ghosts = []; view.shut = 1; SE.dream(); msg('……');
+  await wait(800);
+  fadeIn(); view.d = 0; view.sleep = true; view.shut = null; view.lid = 0;
+  drawFaces('back'); drawHud(); $('chat').innerHTML = '';
+  toast('夢の世界に落ちた', 'あべこべの世界。眠った目で掘る', 'gold', 2);
+  await wait(1900);
+  dreamDecide();
+}
+function dreamDecide() {
+  const r = riskOf(awakeN(S));
+  dieEls[2].hidden = false; drawHud();
+  if (r === 0) return dreamRoll(); // 目が覚める心配がない間は、すぐ次を振る
+  phase = 'decide'; save('dream');
+  dieEls.forEach(e => e.classList.remove('ok'));
+  $('msg').textContent = ''; $('btns').hidden = false; $('dares').hidden = true; $('btns').className = '';
+  $('tip').textContent = '起きている目が3つ出たら、目が覚めて夢のお宝も消える';
+  const b = $('bRoll');
+  b.innerHTML = `<span class="dela">振る</span><small>目が覚める確率 ${r}%</small>`;
+  b.className = 'btn ' + (r >= 50 ? 'r3' : r >= 25 ? 'r2' : r >= 10 ? 'r1' : '');
+  $('bNap').hidden = true;
+  $('bHome').innerHTML = '目を覚ます<small>夢のお宝を確保</small>';
+}
+async function dreamRoll(old) {
+  phase = 'rolling'; view.ghosts = [];
+  const r = riskOf(awakeN(S));
+  dieEls.forEach(e => { e.className = 'die'; e.disabled = true; e.hidden = false; });
+  msg('');
+  dice = old || dreamRollFor(S);
+  save('droll', { dice });
+  const up = v => !S.asleep[v - 1], reach = r > 0 && up(dice[0]) && up(dice[1]);
+  const times = P.rollMs.slice(); if (reach) times[2] += P.reachMs;
+  dice.forEach((v, i) => setCube(i, v, times[i]));
+  SE.rattle(times[2] - (reach ? P.reachMs : 0));
+  let t = 0;
+  for (let i = 0; i < 3; i++) {
+    if (i === 2 && reach) { msg('あと1つで目が覚める……'); hush(P.reachMs); SE.tense(); }
+    await wait(times[i] - t); t = times[i];
+    SE.clack(); dieEls[i].classList.add('hit');
+    if (up(dice[i])) { SE.crack(); view.shake = 6; dieEls[i].classList.add('dead'); }
+  }
+  if (dice.every(up)) return dreamWake();
+  if (isZoro(dice)) {
+    const n = dice[0] * DREAM.zoroMul;
+    toast('ゾロ目！', `${n * 10}m掘れて、目も起きない`, 'gold', 1.7); msg(''); SE.zoro();
+    await wait(1200);
+    return dreamDig(n, 0);
+  }
+  dice.forEach((v, i) => {
+    if (up(v)) return;
+    const lab = dieEls[i].querySelector('.lab');
+    lab.innerHTML = `${v * 10}m<small>約${yen(dreamGuess(S, v))}</small>`;
+    lab.style.fontSize = 14 + v + 'px'; lab.className = 'lab';
+    dieEls[i].classList.add('ok'); dieEls[i].disabled = false;
+  });
+  view.ghosts = [...new Set(dice.filter(v => !up(v)))];
+  msg(S.dream.bag.length ? 'どれで掘る？' : '夢の中は、あべこべ。眠った目で掘る');
+  phase = 'choose';
+}
+async function dreamDig(n, used) {
+  phase = 'digging'; save('ddig', { n, used }); view.ghosts = []; msg('');
+  const step = Math.min(P.digStepMs, 700 / n), from = S.dream.depth, before = dLayerAt(from);
+  for (let i = 1; i <= n; i++) {
+    view.d = from + i; view.swing = 1.5; view.sq = .13; SE.dig(i, 3);
+    burst(5, DREAM.layers[dLayerAt(from + i)].stone, .8); view.shake = 4;
+    drawDepth(from + i); view.run = i;
+    await wait(step);
+  }
+  setTimeout(() => { view.run = 0; }, 260);
+  S.dream.depth = from + n;
+  const item = dreamLoot(S, n), k = dLayerAt(S.dream.depth);
+  S.dream.bag.push(item);
+  SE.land(n > 8); view.sq = .2 + Math.min(n, 12) * .015; fx('ring', 1 + Math.min(n, 12) * .05); view.shake = 6 + Math.min(n, 12) * 2; burst(8 + Math.min(n, 12) * 4, DREAM.layers[k].stone, 1);
+  await wait(60 + Math.min(n, 12) * 8);
+  if (used) { S.asleep[used - 1] = false; SE.snap(); drawFaces('back', used); if (S.dream.bag.length <= 2) msg(`${used}の目が起きた`); }
+  popUp(item.icon, n > 8, true); drawHud();
+  const times = +digBonus(n).toFixed(1);
+  SE.get(k * 2, n > 4); toast(item.name, `＋${yen(item.value)}${times > 1 ? `　${n * 10}m掘ってお宝${times}倍` : ''}`, n > 4 ? 'gold' : '', 1.2);
+  await wait(S.dream.bag.length === 1 ? 1100 : 600);
+  if (k > before) { SE.rare(); toast(DREAM.layers[k].name, `夢のお宝が${+(DREAM.layers[k].mul / DREAM.layers[before].mul).toFixed(1)}倍`, 'gold', 1.4); await wait(800); }
+  dieEls.forEach(e => e.style.opacity = '');
+  dreamDecide();
+}
+// 起きている目が3つ出た。目が覚めると、埋まっていた
+async function dreamWake() {
+  phase = 'doze'; msg('');
+  view.show = { kind: 'bonk', id: 'alarm', text: 'ハッ！！' }; SE.alarm(); view.shake = 18;
+  await wait(900);
+  view.show = null; S.dreamLost = dTotal(S); S.dream = null; view.sleep = false; view.d = S.depth;
+  fadeIn(); drawFaces(); drawHud();
+  toast('目が覚めた', '夢のお宝は消えた。そして……', 'bad', 1.5);
+  await wait(1300);
+  collapse();
+}
+// 自分で目を覚ます。夢のお宝だけ持ち帰る
+async function dreamHome() {
+  phase = 'home'; msg('');
+  S.buried = total(S); S.dreamD = S.dream.depth; S.bag = S.dream.bag; S.dream = null; S.hole = '';
+  SE.alarm(); fadeIn();
+  view.sleep = false; view.d = 0; view.futon = true; drawFaces(); drawHud();
+  await wait(300); SE.nap();
+  msg('目が覚めたら、布団の中だった');
+  toast('夢のお宝が、まくらもとに', '掘った穴のお宝は、埋まったまま', 'low', 2);
+  await wait(2300);
+  finish('dream');
+}
+
 /* ---------- 結果 ---------- */
 // 帰らずにもう1回振っていたら、どうなっていたか。くじの種が残っているので、本当の結果が分かる
 function whatIf(from) {
@@ -1896,15 +2171,19 @@ function whatIf(from) {
 }
 let resBlob = null, resText = '';
 async function finish(how) {
-  const id = runId, L = S.live, ok = how !== 'slept';
+  const id = runId, L = S.live, ok = how !== 'slept', dreamed = how === 'dream';
   store.set(saveKey(mode), '');
   phase = 'result'; $('mute').hidden = $('menu').hidden = true;
-  const t = L ? L.viewers : ok ? worth(S) : total(S), depth = S.depth * 10, show = L ? people(t) : yen(t);
+  const t = L ? L.viewers : ok && !dreamed ? worth(S) : total(S), depth = S.depth * 10, show = L ? people(t) : yen(t);
   let rank, o, line;
   if (L) {
     rank = how === 'done' ? DONE_RANKS.find(r => t < r[0])[1] : (ok ? QUIT_RANKS : SLEPT_RANKS)[L.day];
     o = { head: show, tail: how === 'done' ? 'が寝顔を見た' : ok ? 'が見ていた' : 'の前で寝落ち', foot: how === 'done' ? `7日間配信を完走 地下${depth}m` : ok ? `7日間配信 ${L.day}日目で終了` : `配信${L.day}日目 寝落ち確率${lastRisk}%で振った` };
     line = how === 'done' ? `7日間配信を完走。最後はただ寝ているだけなのに、${show}が見ていた。` : ok ? `7日間配信を${L.day}日目で終えた。${show}が見ていた。` : `7日間配信の${L.day}日目、寝落ち確率${lastRisk}%で振って、${show}の前で寝落ちした。`;
+  } else if (dreamed) {
+    rank = DREAM_RANKS.find(r => t < r[0])[1];
+    o = { head: show, tail: '夢から持ち帰った', foot: `地下${depth}mで寝落ち 夢の中で${S.dreamD * 10}m` };
+    line = `寝落ちして埋まったけど、夢の中で掘って、${show}ぶん持ち帰った。`;
   } else {
     rank = (ok ? HOME_RANKS.find(r => t < r[0]) : BURIED_RANKS.find(r => lastRisk <= r[0]))[1];
     o = ok ? { head: show, tail: '持ち帰って寝た', foot: `地下${depth}mから生還` } : { head: show + 'ぶん', tail: '埋めた', foot: `地下${depth}m 寝落ち確率${lastRisk}%で振った` };
@@ -1917,9 +2196,10 @@ async function finish(how) {
   $('resImg').src = c.toDataURL('image/png');
   resBlob = await new Promise(r => c.toBlob(r, 'image/png'));
   resText = `${line}\n称号：${rank}\n#${TITLE}` + (SITE_URL ? '\n' + SITE_URL : '');
-  const ranks = how === 'done' ? DONE_RANKS : HOME_RANKS, next = ok && (!L || how === 'done') && ranks[ranks.findIndex(r => t < r[0]) + 1];
-  const found = [[ok ? addBook('horidice-book', S.bag.map(b => b.name)) : 0, 'お宝'], [addBook('horidice-ranks', [rank]), '称号']].filter(a => a[0]);
-  const what = how === 'home' ? whatIf(S) : L && !ok ? `${LIVE.keep * 10}割の${people(rec)}が記録に残る` : '';
+  const ranks = how === 'done' ? DONE_RANKS : dreamed ? DREAM_RANKS : HOME_RANKS, next = ok && (!L || how === 'done') && ranks[ranks.findIndex(r => t < r[0]) + 1];
+  const names = S.bag.map(b => b.name), isM = n => MEMBER_LOOT.some(m => m[1] === n); // メンバーのお宝・夢の物は、別の図鑑に
+  const found = [[!ok ? 0 : dreamed ? addBook('horidice-dbook', names) : addBook('horidice-book', names.filter(n => !isM(n))) + addBook('horidice-mbook', names.filter(isM)), 'お宝'], [addBook(dreamed ? 'horidice-dranks' : 'horidice-ranks', [rank]), '称号']].filter(a => a[0]);
+  const what = how === 'home' ? whatIf(S) : L && !ok ? `${LIVE.keep * 10}割の${people(rec)}が記録に残る` : dreamed ? (S.buried ? `掘った穴の${yen(S.buried)}ぶんは、埋まったまま` : '') : S.dreamLost ? `夢のお宝 ${yen(S.dreamLost)}ぶんも消えた` : '';
   $('resNote').textContent = (what ? what + '\n' : '') + (isBest ? '自己ベスト更新！' : best ? `自己ベスト ${L ? people(best) : yen(best)}` : L ? '寝落ちする前に終えると、記録が残る' : '持ち帰れば自己ベストに残る')
     + (next ? `\nあと${L ? people(ranks[ranks.indexOf(next) - 1][0] - t) : yen(ranks[ranks.indexOf(next) - 1][0] - t)}で「${next[1]}」` : '') + (found.length ? '\n図鑑に新しく：' + found.map(([n, s]) => `${s}${n}つ`).join('・') : '');
   $('again').textContent = L ? 'もう一回配信する' : 'もう一回掘る';
@@ -1974,7 +2254,7 @@ const helpList = () => [
   ]],
 ];
 function openHelp() {
-  $('book').innerHTML = helpList().map(([h, rows]) => `<h2 class="dela">${h}</h2><ul>${rows.map(([a, b]) => `<li>${a}<small>${b}</small></li>`).join('')}</ul>`).join('') + '<p class="note">個人が作った非公式のゲームです。ダイ助は架空の人物で、堀大輔さん本人や関係する団体とは関係ありません。コメントも全部、架空のものです。</p><button class="big dela" id="closeBook">とじる</button>';
+  $('book').innerHTML = helpList().map(([h, rows]) => `<h2 class="dela">${h}</h2><ul>${rows.map(([a, b]) => `<li>${a}<small>${b}</small></li>`).join('')}</ul>`).join('') + '<p class="note">個人が作った非公式のゲームです。ダイ助は架空の人物で、堀大輔さん本人や関係する団体とは関係ありません。コメントも全部、架空のものです。お祝いメッセージのイベントは、ぐんはなゲームズが自分で申し込むもので、ご本人から頼まれたものではありません。</p><button class="big dela" id="closeBook">とじる</button>';
   showBook();
 }
 function showBook() {
@@ -1993,13 +2273,41 @@ function openBook() {
   const got = getList('horidice-book'), ranks = getList('horidice-ranks'), heard = getList('horidice-told');
   $('book').innerHTML = `<h2 class="dela">持ち帰ったお宝 ${got.length}/${ALL_LOOT.length}</h2><div class="items">${ALL_LOOT.map(([icon, name], i) => got.includes(name) ? `<p><img src="${iconSrc[icon]}" alt="">${name}</p>` : `<p class="no"><img src="${iconSrc[icon]}" alt="">${LAYERS[i >> 2].name}</p>`).join('')}</div>`
     + `<h2 class="dela">称号 ${ranks.length}/${ALL_RANKS.length}</h2><ul>${ALL_RANKS.map(([n, how]) => `<li${ranks.includes(n) ? '' : ' class="no"'}>${ranks.includes(n) ? n : '？？？'}<small>${how}</small></li>`).join('')}</ul>`
-    + `<h2 class="dela">ダイ助の言い訳 ${heard.length}/${MICRO.excuses.length}</h2><ul>${MICRO.excuses.map(e => heard.includes(flat(e)) ? `<li>${flat(e)}${e[1] ? `<small>${e[1]}</small>` : ''}</li>` : '<li class="no">まだ聞いていない</li>').join('')}</ul><button class="big dela" id="closeBook">とじる</button>`;
+    + `<h2 class="dela">ダイ助の言い訳 ${heard.length}/${MICRO.excuses.length}</h2><ul>${MICRO.excuses.map(e => heard.includes(flat(e)) ? `<li>${flat(e)}${e[1] ? `<small>${e[1]}</small>` : ''}</li>` : '<li class="no">まだ聞いていない</li>').join('')}</ul>` + memberBook() + '<button class="big dela" id="closeBook">とじる</button>';
   showBook();
+}
+
+// 月額メンバーのおまけで集まる物（上の図鑑の数には入れない）
+function memberBook() {
+  const ml = getList('horidice-mbook'), mt = getList('horidice-mtold'), dl = getList('horidice-dbook'), dr = getList('horidice-dranks');
+  const item = ([icon, name], got, hint) => got.includes(name) ? `<p><img src="${iconSrc[icon]}" alt="">${name}</p>` : `<p class="no"><img src="${iconSrc[icon]}" alt="">${hint}</p>`;
+  return `<h2 class="dela">★ メンバーのおまけ</h2><p class="note m">月額メンバーの宝箱・言い訳・夢の世界で集まります。上の図鑑の数には入りません。</p>`
+    + `<h2 class="dela">限定のお宝 ${ml.length}/${MEMBER_LOOT.length}</h2><div class="items">${MEMBER_LOOT.map((m, i) => item(m, ml, LAYERS[i].name)).join('')}</div>`
+    + `<h2 class="dela">夢のお宝 ${dl.length}/${DREAM.loot.flat().length}</h2><div class="items">${DREAM.loot.flatMap((l, k) => l.map(m => item(m, dl, DREAM.layers[k].name))).join('')}</div>`
+    + `<h2 class="dela">夢の称号 ${dr.length}/${DREAM_RANKS.length}</h2><ul>${DREAM_RANKS.map(([, n], i) => `<li${dr.includes(n) ? '' : ' class="no"'}>${dr.includes(n) ? n : '？？？'}<small>${i ? `夢から${yen(DREAM_RANKS[i - 1][0])}以上を持ち帰る` : '夢から何も持たずに目を覚ます'}</small></li>`).join('')}</ul>`
+    + `<h2 class="dela">限定の言い訳 ${mt.length}/${MICRO.mexcuses.length}</h2><ul>${MICRO.mexcuses.map(e => mt.includes(flat(e)) ? `<li>${flat(e)}</li>` : '<li class="no">まだ聞いていない</li>').join('')}</ul>`;
+}
+// 着せかえ（月額メンバー）
+function wearPic(w) {
+  const c = document.createElement('canvas'); c.width = 120; c.height = 140;
+  drawHero(c.getContext('2d'), 60, 90, 2.1, { wear: w, noPick: true });
+  return c.toDataURL();
+}
+function openWear() {
+  const lv = lvl();
+  $('book').innerHTML = `<h2 class="dela">★ ダイ助の着せかえ</h2><p class="note m">${lv ? '選んだ服で掘りに行きます。' : '月額メンバー（おやつプラン以上）のおまけです。合言葉は、最初の画面の「月額メンバーの方はこちら」から入れられます。'}</p><div class="wears">${WEARS.map(w => `<button data-w="${w.id}"${w === dress ? ' class="on"' : ''}${w.m && !lv ? ' disabled' : ''}><img src="${wearPic(w)}" alt="">${w.name}</button>`).join('')}</div><button class="big dela" id="closeBook">とじる</button>`;
+  $('book').querySelectorAll('.wears button').forEach(b => { b.onclick = () => { store.set('horidice-wear', b.dataset.w); wearChanged(); openWear(); }; });
+  showBook();
+}
+// お祝いメッセージのイベント（今回かぎり）
+function drawCheer() {
+  const p = Math.min(100, CHEER.now / CHEER.goal * 100);
+  $('cheerT').innerHTML = $('cheerR').innerHTML = `応援の合計が<b>${yen(CHEER.goal)}</b>になったら、堀大輔さんにお祝いメッセージを申し込みます。いま <b>${yen(CHEER.now)}</b><a href="${CHEER.url}" target="_blank" rel="noopener">応援する</a><span class="bar"><i style="width:${p}%"></i></span>`;
 }
 
 async function drawResult({ ok, head, tail, foot, rank }) {
   const DG = '"Dela Gothic One","Yu Gothic UI",sans-serif';
-  try { await Promise.race([document.fonts.load('60px "Dela Gothic One"', head + tail + foot + rank + TITLE), wait(1500)]); } catch {}
+  try { await Promise.race([document.fonts.load('60px "Dela Gothic One"', head + tail + foot + rank + TITLE + 'サポーター'), wait(1500)]); } catch {}
   const c = document.createElement('canvas'); c.width = 1200; c.height = 675;
   const x = c.getContext('2d');
   const L = LAYERS[layerAt(S.depth)];
@@ -2031,6 +2339,12 @@ async function drawResult({ ok, head, tail, foot, rank }) {
     x.strokeStyle = '#2b1a10'; x.lineWidth = size * .22; x.strokeText(s, px, py); x.fillStyle = color; x.fillText(s, px, py);
   };
   text(TITLE, 50, 82, 44, '#fff3d9', 500);
+  if (lvl() >= 1) { // 月額メンバーの印
+    x.font = `44px ${DG}`; const bx = 50 + x.measureText(TITLE).width + 26, st = '★ サポーター';
+    x.font = `26px ${DG}`; const tw = x.measureText(st).width + 38;
+    x.fillStyle = '#ff8a3d'; x.beginPath(); x.roundRect(bx, 43, tw, 50, 25); x.fill(); x.strokeStyle = '#2b1a10'; x.lineWidth = 4; x.stroke();
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText(st, bx + tw / 2, 78); x.textAlign = 'left';
+  }
   text(head, 50, 215, 100, ok ? '#ffd84d' : '#ff6b52', ok ? 1090 : 1090);
   text(tail, 50, 325, 86, '#fff', 560);
   x.fillStyle = '#fff3d9'; x.beginPath(); x.roundRect(50, 372, 520, 84, 14); x.fill();
@@ -2080,7 +2394,8 @@ $('again').onclick = () => start(mode);
 $('toTitle').onclick = toTitle;
 $('openBook').onclick = openBook;
 $('openHelp').onclick = openHelp;
-$('bRoll').onclick = () => { if (phase === 'decide') roll(); };
+$('bRoll').onclick = () => { if (phase === 'decide') { if (S.dream) dreamRoll(); else roll(); } };
+$('openWear').onclick = openWear;
 $('dTwo').onclick = () => { if (phase === 'decide') roll({ two: true }); };
 $('dCall').onclick = callShot;
 $('bNap').onclick = nap;
@@ -2107,6 +2422,18 @@ $('cv').onclick = () => { if (SKIP.includes(phase)) { if (SKIP.slice(1, 5).inclu
 // 前の版で残した続きを、新しい場所へ移す
 try { const s = JSON.parse(store.get('horidice-save')); if (s) { store.set(saveKey(s.mode), JSON.stringify(s)); store.set('horidice-save', ''); } } catch {}
 showBest();
+
+// 月額メンバーの合言葉が入った・変わったとき
+function memberChanged() { wearChanged(); if (phase === 'title' && !$('title').hidden) showBest(); }
+addEventListener('gh-member', memberChanged);
+addEventListener('DOMContentLoaded', memberChanged); // 共通ファイルは、このあと読みこまれる
+wearChanged(); drawCheer();
+// 応援欄に出す、月額メンバーのおまけ
+window.GH_PERKS = [
+  ['月550円', ['限定の穴（夜ふかしの穴・ゾロ目の穴）', '限定のお宝（6つ。宝箱から出る）', 'ダイ助の限定の言い訳（10こ）', 'ダイ助の着せかえ（ジャージ・パジャマ・白衣・金のTシャツ）', '結果の画像に「★ サポーター」の印']],
+  ['月1,100円', ['月550円のおまけを全部', '＋ 夢の世界（ひと掘りで寝落ちしたら、あべこべの夢の中で掘れる。1回の冒険で1度）']],
+  ['月3,300円', ['月1,100円と月550円のおまけを全部', '＋ 月に1つ、ごはんと同じ大きさの追加（穴・お宝・配信の企画など）をリクエスト']],
+];
 
 $('rules').innerHTML = [
   [face(6) + '|>|' + face(6, '', true), '使った目は<br>眠ってしまう'],
